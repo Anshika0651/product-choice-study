@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Headphone choice study</title>
+<style>
+:root{color-scheme:light;--bg:#f6f7f8;--card:#fff;--ink:#1c2430;--mute:#5b6675;--line:#cfd5dd;--act:#1d5c74;--on:#fff}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#14191f;--card:#1e252d;--ink:#e8ecf1;--mute:#a3adba;--line:#38424f;--act:#8cc8de;--on:#0e1a20}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:44rem;margin:auto;padding:1.25rem}h1{font-size:1.4rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr));gap:.75rem}
+.p{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:.9rem;text-align:left;color:var(--ink);font:inherit;cursor:pointer}
+.p:hover,.p:focus-visible{border-color:var(--act);outline:2px solid var(--act)}
+.tag{display:inline-block;border:1px solid var(--ink);border-radius:4px;padding:0 .4rem;font-size:.85rem;font-weight:600}
+.slot{height:1.7rem}.price{font-size:1.2rem;font-weight:700}s,.m{color:var(--mute)}
+button.go{background:var(--act);color:var(--on);border:0;border-radius:6px;padding:.7rem 1.4rem;font:inherit;cursor:pointer;margin-top:1rem}
+label{display:block;margin:.8rem 0}input,select{font:inherit;padding:.35rem;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:4px}
+input[type=text],select{display:block;width:100%;max-width:20rem}
+</style></head><body><main id="app"></main>
+<script>
+// ===== SETTINGS =====
+const ENDPOINT = "";          // paste your Google Apps Script web app URL here
+const CONTACT  = "[your name and email]";
+const ROUNDS   = 32;          // must be divisible by 4
+// ====================
+const LABELS = ["none","Most Popular","20% Off","Expert Recommended"];
+const app = document.getElementById("app");
+const $ = id => document.getElementById(id);
+function seeded(a){return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t^=t+Math.imul(t^t>>>7,61|t);return((t^t>>>14)>>>0)/4294967296}}
+// Invented catalogue, identical for everyone. Replace with real specifications later.
+const R = seeded(7);
+const CAT = Array.from({length:40},(_,i)=>{const q=R(), s=()=>Math.min(1,q*.45+R()*.55);
+  return {id:"H"+(i+1), name:"Model "+"ABCDEFGH"[i%8]+(10+i), price:Math.round((1500+3300*Math.min(1,q*.75+R()*.25))/100)*100-1,
+  battery:Math.round(12+s()*48), sound:+(5+s()*4.5).toFixed(1), nc:s()>.55?"Yes":"No", comfort:+(5+s()*4.5).toFixed(1)}});
+const shuffle = a => {for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+let me={}, rows=[], order=[], n=0, shown, start;
+const view = html => {app.innerHTML=html; scrollTo(0,0)};
+const store = (k,v) => {try{if(v===undefined)return JSON.parse(localStorage.getItem(k));localStorage.setItem(k,JSON.stringify(v))}catch(e){return null}};
+
+function welcome(){view(`<h1>Headphone choice study</h1>
+<p>This study looks at how people choose products online. There are two sessions of about 10 minutes, a few days apart. You pick headphones; you do not buy anything.</p>
+<p>The products are invented for research. <strong>Some information shown on them, such as labels, may not be true.</strong> A full explanation follows the second session.</p>
+<p>We record your answers and response times under a code you choose, not your name. Taking part is voluntary and you may close the page at any time; nothing is sent until you finish. To ask for your data to be deleted, or to ask questions, contact ${CONTACT} with your code.</p>
+<label><input type="checkbox" id="ok"> I am 18 or older, I have read this and I agree to take part.</label>
+<button class="go" id="b">Continue</button><p id="e" role="alert"></p>`);
+$("b").onclick=()=>$("ok").checked?setup():$("e").textContent="Tick the box to take part."}
+
+function setup(){view(`<h1>Your code</h1><p>Use the first two letters of your birth town and the last three digits of your phone number. Use the same code in both sessions.</p>
+<label>Code<input type="text" id="code" maxlength="12" autocomplete="off"></label>
+<label>Which session is this?<select id="ses"><option value="1">First</option><option value="2">Second</option></select></label>
+<button class="go" id="b">Continue</button><p id="e" role="alert"></p>`);
+$("b").onclick=()=>{const code=$("code").value.trim().toUpperCase();if(code.length<4)return $("e").textContent="Enter a code of at least 4 characters.";
+  me={code,session:+$("ses").value,sid:Date.now().toString(36)+Math.random().toString(36).slice(2,6)};
+  const old=store("prefs-"+code); if(me.session==2&&old){Object.assign(me,old);begin()}else prefs()}}
+
+const scale=(id,t)=>`<label>${t}<select id="${id}"><option value="">Choose</option>${[1,2,3,4,5].map(v=>`<option>${v}</option>`).join("")}</select></label>`;
+const keys=["battery","sound","nc","comfort","price"];
+function prefs(){view(`<h1>What matters to you</h1>
+<label>Most you would pay<select id="budget"><option value="3000">₹3,000</option><option value="4000">₹4,000</option><option value="5000" selected>₹5,000</option></select></label>
+<p>Rate each from 1 (not important) to 5 (very important).</p>
+${scale("battery","Battery life")}${scale("sound","Sound quality")}${scale("nc","Noise cancellation")}${scale("comfort","Comfort")}${scale("price","Low price")}
+<button class="go" id="b">Start choosing</button><p id="e" role="alert"></p>`);
+$("b").onclick=()=>{if(keys.some(k=>!$(k).value))return $("e").textContent="Rate all five to continue.";
+  const p={budget:+$("budget").value};keys.forEach(k=>p["w_"+k]=+$(k).value);Object.assign(me,p);store("prefs-"+me.code,p);begin()}}
+
+function begin(){order=shuffle(Array.from({length:ROUNDS},(_,i)=>i%4));rows=[];n=0;round()}
+function round(){
+  const items=shuffle(CAT.filter(p=>p.price<=me.budget)).slice(0,4), lab=order[n], at=lab?Math.floor(Math.random()*4):-1;
+  shown={items,lab,at};
+  view(`<p class="m">Choice ${n+1} of ${ROUNDS}</p><h1>Which one would you buy?</h1><div class="grid">${items.map((p,i)=>`
+  <button class="p" data-i="${i}"><div class="slot">${i==at?`<span class="tag">${LABELS[lab]}</span>`:""}</div>
+  <strong>${p.name}</strong><div class="price">₹${p.price} ${i==at&&lab==2?`<s>₹${Math.round(p.price/.8)}</s>`:""}</div>
+  <div>Battery: ${p.battery} hours</div><div>Sound rating: ${p.sound} / 10</div><div>Noise cancellation: ${p.nc}</div><div>Comfort rating: ${p.comfort} / 10</div></button>`).join("")}</div>`);
+  start=performance.now();
+  app.querySelectorAll(".p").forEach(b=>b.onclick=()=>pick(+b.dataset.i))}
+function pick(i){
+  const ms=Math.round(performance.now()-start); if(ms<400)return;   // ignore double taps
+  const r={...me,round:n+1,label:LABELS[shown.lab],labelled_position:shown.at+1,chosen_position:i+1,chosen_id:shown.items[i].id,
+    chose_labelled:shown.lab?+(i==shown.at):"",ms};
+  shown.items.forEach((p,k)=>r["p"+(k+1)]=[p.id,p.price,p.battery,p.sound,p.nc,p.comfort].join("|"));
+  rows.push(r); ++n<ROUNDS?round():feelings()}
+
+function feelings(){view(`<h1>Last two questions</h1><p>1 means not at all, 5 means very much.</p>
+${scale("sat","How satisfied are you with your choices?")}${scale("reg","How much do you regret any of your choices?")}
+<button class="go" id="b">Finish</button><p id="e" role="alert"></p>`);
+$("b").onclick=()=>{if(!$("sat").value||!$("reg").value)return $("e").textContent="Answer both to finish.";
+  rows.forEach(r=>{r.satisfaction=+$("sat").value;r.regret=+$("reg").value});send()}}
+
+async function send(){view("<h1>Saving your answers…</h1><p>Keep this page open.</p>");
+  let ok=false;
+  if(ENDPOINT)try{const res=await fetch(ENDPOINT,{method:"POST",body:JSON.stringify(rows)});ok=(await res.json()).ok}catch(e){}
+  done(ok)}
+function done(ok){
+  view(`<h1>Thank you</h1>${me.session==1?"<p>Please come back in a few days for the second session and use the same code.</p>":
+  `<p><strong>What this study was about:</strong> we are testing whether labels change what people choose. The labels "Most Popular", "20% Off" and "Expert Recommended" were placed on products <strong>at random</strong>. They were not based on sales, discounts or experts, and the products are invented. You may withdraw your data by contacting ${CONTACT} with your code.</p>`}
+  ${ok?"<p>Your answers are saved.</p>":`<p role="alert">${ENDPOINT?"Your answers could not be saved online. Download the file and send it to the researcher.":"Test mode: nothing is sent anywhere."}</p><button class="go" id="d">Download answers</button>${ENDPOINT?' <button class="go" id="t">Try again</button>':""}`}`);
+  if(ok)return;
+  $("d").onclick=()=>{const h=[...new Set(rows.flatMap(Object.keys))];
+    const csv=[h.join(","),...rows.map(r=>h.map(k=>JSON.stringify(r[k]??"")).join(","))].join("\n");
+    const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download=`answers_${me.code}_s${me.session}.csv`;a.click()};
+  if($("t"))$("t").onclick=send}
+welcome();
+</script></body></html>
